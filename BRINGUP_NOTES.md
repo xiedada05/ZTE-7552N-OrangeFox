@@ -48,9 +48,11 @@ device.
   before it is compared with raw touch coordinates, the swipe-up hit area is
   extended to the bottom edge, and the additions listbox is sized to end
   above the floating navigation panel so its last row scrolls into view.
-- `tools/sprd_flash_torch.sh` is a prototype for the Unisoc UMP9620 torch
-  (`0x1017` then `0x2` on, `0x3` off via the sprd_flash sysfs `test`
-  attribute); it is not part of the recovery UI yet.
+- The torch button is mapped through `tools/install_p720s20_flashlight.py`:
+  the Unisoc UMP9620 torch has no LED-class node, so `flashlightImpl()` drives
+  `/sys/devices/virtual/misc/sprd_flash/test` (`0x1017` then `0x2` on, `0x3`
+  off). `tools/sprd_flash_torch.sh` is the standalone shell prototype used to
+  verify that interface.
 
 ## Vendor boot integration
 
