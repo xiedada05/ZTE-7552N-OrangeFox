@@ -114,6 +114,7 @@ against `bootable/recovery` `fox_12.1` (`f90ffc2`) and `system/vold` `fox_12.1`
 | `tools/install_p720s20_gatekeeper_token_guard.py` | Reject empty Gatekeeper auth tokens |
 | `tools/install_p720s20_fbe_compat.py` | Use `p720s20.crypto.fstab`; Unisoc KeyMint update/finish output |
 | `tools/install_p720s20_adb_reboot.py` | Argument-less `adb reboot` reboots to Android |
+| `tools/install_p720s20_small_screen_ui.py` | Scale the gesture-navigation center, extend the swipe-up hit area to the bottom edge, size the additions list above the floating nav panel |
 
 Three TeamWin-tree patches are not needed here: OrangeFox already clears the
 user list when parsing users, its advanced menu has no ramdisk/app install

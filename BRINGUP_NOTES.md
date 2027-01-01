@@ -43,6 +43,14 @@ device.
   the install-time auto-reflash option are enabled: OrangeFox copies the
   active slot's `vendor_boot` partition to the inactive slot (dd), which works
   with the single-fragment layout.
+- The 480x854 panel scales the 1080x1920 theme by 0.444x. Three small-screen
+  fixes are applied at lunch time: the gesture-navigation center is scaled
+  before it is compared with raw touch coordinates, the swipe-up hit area is
+  extended to the bottom edge, and the additions listbox is sized to end
+  above the floating navigation panel so its last row scrolls into view.
+- `tools/sprd_flash_torch.sh` is a prototype for the Unisoc UMP9620 torch
+  (`0x1017` then `0x2` on, `0x3` off via the sprd_flash sysfs `test`
+  attribute); it is not part of the recovery UI yet.
 
 ## Vendor boot integration
 
