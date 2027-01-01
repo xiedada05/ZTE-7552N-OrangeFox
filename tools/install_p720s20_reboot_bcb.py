@@ -1,30 +1,39 @@
 #!/usr/bin/env python3
+"""Install the P720S20 direct BCB reboot handling into OrangeFox twrp-functions.cpp.
+
+OrangeFox adds its own Deactivation_Process() call inside the rb_system and
+rb_recovery cases and indents the Clear_Bootloader_Message LOGINFO differently
+from TeamWin's tree. The anchors below stop short of those lines so OrangeFox's
+deactivation logic stays untouched.
+"""
 import sys
 from pathlib import Path
 
-def one(s, old, new, name):
-    n = s.count(old)
-    if n != 1:
-        raise SystemExit(f"unexpected TeamWin {name} source state: {n} matches")
-    return s.replace(old, new, 1)
+
+def one(source: str, old: str, new: str, name: str) -> str:
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"unexpected OrangeFox {name} source state: {count} matches")
+    return source.replace(old, new, 1)
+
 
 target = Path(sys.argv[1])
-s = target.read_text()
-if "WriteP720S20BootloaderMessage" in s:
+source = target.read_text()
+if "WriteP720S20BootloaderMessage" in source:
     print(f"P720S20 BCB reboot handling already installed in {target}")
     raise SystemExit(0)
 
-s = one(s, """#include <sys/reboot.h>
+source = one(source, """#include <sys/reboot.h>
 #include <sys/sendfile.h>
 """, """#include <sys/reboot.h>
 #include <sys/syscall.h>
 #include <sys/sendfile.h>
 """, "reboot syscall include")
 
-s = one(s, """void TWFunc::Clear_Bootloader_Message() {
+source = one(source, """void TWFunc::Clear_Bootloader_Message() {
 \tstd::string err;
 \tif (!clear_bootloader_message(&err)) {
-\t\tLOGINFO("%s\\n", err.c_str());
+\t   LOGINFO("%s\\n", err.c_str());
 \t}
 }
 """, """namespace {
@@ -51,9 +60,7 @@ void TWFunc::Clear_Bootloader_Message() {
 }
 """, "Clear_Bootloader_Message")
 
-s = one(s, """\t\tcase rb_current:
-\t\tcase rb_system:
-\t\t\tUpdate_Intent_File("s");
+source = one(source, """\t\t\tUpdate_Intent_File("s");
 \t\t\tsync();
 \t\t\tcheck_and_run_script("/system/bin/rebootsystem.sh", "reboot system");
 #ifdef ANDROID_RB_PROPERTY
@@ -63,23 +70,19 @@ s = one(s, """\t\tcase rb_current:
 #else
 \t\t\treturn reboot(RB_AUTOBOOT);
 #endif
-""", """\t\tcase rb_current:
-\t\tcase rb_system:
-\t\t\tUpdate_Intent_File("s");
+""", """\t\t\tUpdate_Intent_File("s");
 \t\t\tif (!WriteP720S20BootloaderMessage("", ""))
 \t\t\t\treturn -1;
 \t\t\tcheck_and_run_script("/system/bin/rebootsystem.sh", "reboot system");
 \t\t\treturn property_set(ANDROID_RB_PROPERTY, "reboot,");
 """, "system reboot")
 
-s = one(s, """\t\tcase rb_recovery:
-\t\t\tcheck_and_run_script("/system/bin/rebootrecovery.sh", "reboot recovery");
+source = one(source, """\t\t\tcheck_and_run_script("/system/bin/rebootrecovery.sh", "reboot recovery");
 \t\t\treturn property_set(ANDROID_RB_PROPERTY, "reboot,recovery");
 \t\tcase rb_bootloader:
 \t\t\tcheck_and_run_script("/system/bin/rebootbootloader.sh", "reboot bootloader");
 \t\t\treturn property_set(ANDROID_RB_PROPERTY, "reboot,bootloader");
-""", """\t\tcase rb_recovery:
-\t\t\tif (!WriteP720S20BootloaderMessage("boot-recovery", "recovery\\n"))
+""", """\t\t\tif (!WriteP720S20BootloaderMessage("boot-recovery", "recovery\\n"))
 \t\t\t\treturn -1;
 \t\t\tcheck_and_run_script("/system/bin/rebootrecovery.sh", "reboot recovery");
 \t\t\treturn property_set(ANDROID_RB_PROPERTY, "reboot,");
@@ -92,7 +95,7 @@ s = one(s, """\t\tcase rb_recovery:
 \t\t\t                  const_cast<char*>("bootloader"));
 """, "recovery and bootloader reboot")
 
-s = one(s, """\t\tcase rb_fastboot:
+source = one(source, """\t\tcase rb_fastboot:
 \t\t\treturn property_set(ANDROID_RB_PROPERTY, "reboot,fastboot");
 """, """\t\tcase rb_fastboot:
 \t\t\tif (!WriteP720S20BootloaderMessage("boot-recovery", "recovery\\n--fastboot\\n"))
@@ -102,5 +105,5 @@ s = one(s, """\t\tcase rb_fastboot:
 \t\t\t                  const_cast<char*>("recovery"));
 """, "fastbootd reboot")
 
-target.write_text(s)
+target.write_text(source)
 print(f"Installed P720S20 direct BCB reboot handling in {target}")

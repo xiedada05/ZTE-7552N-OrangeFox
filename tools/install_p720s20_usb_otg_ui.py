@@ -1,4 +1,12 @@
 #!/usr/bin/env python3
+"""Adapt TWRP's sysfs/wildcard USB storage discovery to the P720S20 OTG port.
+
+The fstab entry is a hotplug discovery object for the Unisoc USB controller.
+Real volumes appear later as /dev/block/sdX* and must be mounted at /usb-otg,
+/usb-otg-1, ... with the first one carrying the untranslated storage name.
+OrangeFox names its own OTG entry /usb_otg (resource key usb_storage) instead of
+TeamWin's /usb-otg, so the name is re-applied after OrangeFox's line.
+"""
 import sys
 from pathlib import Path
 
@@ -6,7 +14,7 @@ from pathlib import Path
 def one(source: str, old: str, new: str, name: str) -> str:
     count = source.count(old)
     if count != 1:
-        raise SystemExit(f"unexpected TeamWin {name} source state: {count} matches")
+        raise SystemExit(f"unexpected OrangeFox {name} source state: {count} matches")
     return source.replace(old, new, 1)
 
 
@@ -15,6 +23,10 @@ manager = Path(sys.argv[2])
 
 partition_source = partition.read_text()
 manager_source = manager.read_text()
+
+if "/usb-otg-sysfs" in partition_source:
+    print(f"P720S20 USB OTG UI handling already installed in {partition}")
+    raise SystemExit(0)
 
 partition_source = one(
     partition_source,
@@ -95,14 +107,14 @@ partition_source = one(
 
 manager_source = one(
     manager_source,
-    """\tTranslate_Partition("/usb-otg", "usbotg", "USB OTG", "usbotg", "USB OTG");
-\tTranslate_Partition("/sd-ext", "sdext", "SD-EXT");
+    """\tTranslate_Partition("/usb_otg", "usb_storage", "USB-Storage", "usb_storage", "USB-Storage");
+\tTranslate_Partition("/storage", "internal", "Internal Storage");
 """,
-    """\tTranslate_Partition("/usb-otg", "usbotg", "USB OTG", "usbotg", "USB OTG");
+    """\tTranslate_Partition("/usb_otg", "usb_storage", "USB-Storage", "usb_storage", "USB-Storage");
+\tTranslate_Partition("/storage", "internal", "Internal Storage");
 \tTWPartition* usb_otg = PartitionManager.Find_Partition_By_Path("/usb-otg");
 \tif (usb_otg)
-\t\tusb_otg->Storage_Name = gui_lookup("usbotg", "USB OTG");
-\tTranslate_Partition("/sd-ext", "sdext", "SD-EXT");
+\t\tusb_otg->Storage_Name = gui_lookup("usb_storage", "USB-OTG");
 """,
     "USB OTG translation",
 )
