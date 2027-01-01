@@ -1,0 +1,18 @@
+//
+// Copyright (C) 2026 The Android Open Source Project
+// Copyright (C) 2026 SebaUbuntu's TWRP device tree generator
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+soong_namespace {
+}
+
+cc_binary {
+    name: "p720s20-set-rom-prop.recovery",
+    stem: "p720s20-set-rom-prop",
+    recovery: true,
+    srcs: ["tools/set_rom_prop.cpp"],
+    shared_libs: ["libdl"],
+    compile_multilib: "64",
+}
