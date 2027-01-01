@@ -30,6 +30,11 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
    # Compressed Virtual A/B. OrangeFox derives the A/B and vanilla flags and
    # drops the init.d addon from this.
    export FOX_VIRTUAL_AB_DEVICE=1
+   # OrangeFox packages the recovery image from vendor_boot.img. The hook on
+   # the recoveryimage target does not pass the vendor_boot make variables for
+   # a build without AVB, so name the layout explicitly; otherwise the hook
+   # tries to copy an empty image path and produces nothing.
+   export FOX_VENDOR_BOOT_RECOVERY=1
    # There is no recovery partition: OrangeFox lives in vendor_boot. The zip
    # installer expects a RECOVERY vendor-ramdisk fragment, which the stock
    # single PLATFORM fragment layout does not have, so only the image ships.
