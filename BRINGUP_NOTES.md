@@ -24,11 +24,11 @@ device.
 ## Differences from the TeamWin tree
 
 - Product name stays `twrp_P720S20`; OrangeFox-specific variables are in
-  `fox_P720S20.mk` (`OF_DEFAULT_TIMEZONE`, `OF_NO_REFLASH_CURRENT_ORANGEFOX`,
-  `OF_DEFAULT_KEYMASTER_VERSION`, which OrangeFox requires alongside
-  `TW_FORCE_KEYMASTER_VER`) and `vendorsetup.sh` (`FOX_VIRTUAL_AB_DEVICE`,
-  `FOX_DISABLE_UPDATEZIP`,
-  `FOX_SETTINGS_ROOT_DIRECTORY`, `FOX_USE_MISANS_FONTS`).
+  `fox_P720S20.mk` (`OF_DEFAULT_TIMEZONE`, `OF_DEFAULT_KEYMASTER_VERSION`,
+  which OrangeFox requires alongside `TW_FORCE_KEYMASTER_VER`) and
+  `vendorsetup.sh` (`FOX_VIRTUAL_AB_DEVICE`, `FOX_VENDOR_BOOT_RECOVERY`,
+  `FOX_DISABLE_UPDATEZIP`, `FOX_SETTINGS_ROOT_DIRECTORY`,
+  `FOX_USE_MISANS_FONTS`).
 - `TW_BRIGHTNESS_PATH` points at `sprd_backlight` (0..255, from
   `drivers/gpu/drm/sprd/sprd_bl.c`) so the brightness slider and screen-off
   work over PWM in addition to the CRTC blanking of the generic DRM backend.
@@ -38,8 +38,11 @@ device.
   `tw_reboot` (which has its own deactivation step) and its `/usb_otg`
   translation; `install_p720s20_screen_timeout.py` keeps the five-minute
   screen-off default.
-- The zip installer and the "reflash current OrangeFox" action are disabled:
-  both assume a recovery ramdisk fragment that this vendor_boot layout lacks.
+- The zip installer is disabled: it assumes a recovery ramdisk fragment that
+  this vendor_boot layout lacks. The "reflash current OrangeFox" action and
+  the install-time auto-reflash option are enabled: OrangeFox copies the
+  active slot's `vendor_boot` partition to the inactive slot (dd), which works
+  with the single-fragment layout.
 
 ## Vendor boot integration
 

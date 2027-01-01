@@ -57,7 +57,9 @@ fastboot flash vendor_boot OrangeFox-P720S20-*.img
 There is no zip installer: OrangeFox's installer expects a RECOVERY
 vendor-ramdisk fragment, which the stock single-fragment layout does not have,
 so the workflow disables it (`FOX_DISABLE_UPDATEZIP`). The in-recovery
-"reflash current OrangeFox" action is disabled for the same reason.
+"reflash current OrangeFox" action is enabled: on this A/B vendor_boot device
+OrangeFox copies the active slot's `vendor_boot` partition to the other slot,
+so both slots end up with the same OrangeFox image (no ramdisk repacking).
 
 ## Verified functionality
 

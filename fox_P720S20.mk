@@ -14,7 +14,8 @@ OF_DEFAULT_TIMEZONE := TAIST-8
 # services itself.
 OF_DEFAULT_KEYMASTER_VERSION := 4.x
 
-# OrangeFox lives in vendor_boot on this device, but OrangeFox's "reflash
-# current OrangeFox" path repacks the boot ramdisk of A/B devices, which does
-# not apply to the stock single-fragment vendor_boot layout here.
-OF_NO_REFLASH_CURRENT_ORANGEFOX := 1
+# The OrangeFox "reflash current OrangeFox" action stays enabled. On this A/B
+# vendor_boot device Flash_Current_Twrp() copies the active slot's vendor_boot
+# partition to the inactive slot (no ramdisk repacking), so no configuration
+# is needed here. Keep TW_NO_FLASH_CURRENT_TWRP unset in BoardConfig.mk, since
+# OrangeFox maps it to OF_NO_REFLASH_CURRENT_ORANGEFOX.
