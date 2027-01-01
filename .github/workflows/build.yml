@@ -66,7 +66,11 @@ jobs:
           echo "bootable/recovery: $(git -C bootable/recovery rev-parse --short HEAD) $(git -C bootable/recovery branch --show-current)"
           echo "system/vold:       $(git -C system/vold rev-parse --short HEAD) $(git -C system/vold branch --show-current)"
           export ALLOW_MISSING_DEPENDENCIES=true
+          # OrangeFox's envsetup tail returns non-zero when frameworks/base is
+          # not in the minimal manifest; that status is not an error.
+          set +e
           source build/envsetup.sh
+          set -e
           lunch "twrp_${DEVICE}-eng"
           echo "--- FOX/OF variables seen by OrangeFox"
           grep -E '^declare -x (FOX|OF)_' "/tmp/${DEVICE}/fox_env.sh" || true
