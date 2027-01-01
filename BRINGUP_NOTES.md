@@ -24,8 +24,10 @@ device.
 ## Differences from the TeamWin tree
 
 - Product name stays `twrp_P720S20`; OrangeFox-specific variables are in
-  `fox_P720S20.mk` (`OF_DEFAULT_TIMEZONE`, `OF_NO_REFLASH_CURRENT_ORANGEFOX`)
-  and `vendorsetup.sh` (`FOX_VIRTUAL_AB_DEVICE`, `FOX_DISABLE_UPDATEZIP`,
+  `fox_P720S20.mk` (`OF_DEFAULT_TIMEZONE`, `OF_NO_REFLASH_CURRENT_ORANGEFOX`,
+  `OF_DEFAULT_KEYMASTER_VERSION`, which OrangeFox requires alongside
+  `TW_FORCE_KEYMASTER_VER`) and `vendorsetup.sh` (`FOX_VIRTUAL_AB_DEVICE`,
+  `FOX_DISABLE_UPDATEZIP`,
   `FOX_SETTINGS_ROOT_DIRECTORY`, `FOX_USE_MISANS_FONTS`).
 - `TW_BRIGHTNESS_PATH` points at `sprd_backlight` (0..255, from
   `drivers/gpu/drm/sprd/sprd_bl.c`) so the brightness slider and screen-off

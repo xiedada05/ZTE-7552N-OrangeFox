@@ -40,9 +40,6 @@ if [ "$1" = "$FDEVICE" -o "$FOX_BUILD_DEVICE" = "$FDEVICE" ]; then
    export FOX_USE_MISANS_FONTS=1
 fi
 
-# Legacy compatibility. AndroidProducts.mk is the authoritative lunch list.
-add_lunch_combo twrp_P720S20-eng
-
 _p720s20_tree_dir="$(
     cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd
 )"
