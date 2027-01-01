@@ -30,9 +30,14 @@ jobs:
       SOURCE_DIR: ${{ github.workspace }}/orangefox
       # ccache for C/C++ compiles: Soong takes the compiler wrapper from
       # CC_WRAPPER, the legacy make build from USE_CCACHE + CCACHE_EXEC.
+      # Cache and temp dir live under /tmp: the build shell cannot write
+      # /home/runner/.ccache (mkdir of ccache's tmp dir fails with EROFS
+      # there even though /home/runner/work and /tmp stay writable), which
+      # killed the first ccache-wrapped compile.
       USE_CCACHE: "1"
       CCACHE_EXEC: /usr/bin/ccache
-      CCACHE_DIR: /home/runner/.ccache
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_TEMPDIR: /tmp/ccache-tmp
       CC_WRAPPER: /usr/bin/ccache
       CXX_WRAPPER: /usr/bin/ccache
       CCACHE_COMPILERCHECK: content
@@ -55,12 +60,19 @@ jobs:
           git clone --depth 1 https://gitlab.com/OrangeFox/misc/scripts.git /tmp/orangefox-scripts
           sudo bash /tmp/orangefox-scripts/setup/android_build_env.sh
 
-      - name: Setup ccache
-        uses: hendrikmuhs/ccache-action@v1.2
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
         with:
-          key: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20
-          restore-keys: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20
-          max-size: 2G
+          path: /tmp/ccache
+          key: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-${{ github.run_id }}
+          restore-keys: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-
+
+      - name: Prepare ccache
+        run: |
+          mkdir -p "$CCACHE_DIR" "$CCACHE_TEMPDIR"
+          ccache -M 2G
+          ccache -z
+          ccache -p | grep -E 'cache_dir|temporary_dir|max_size'
 
       - name: Sync the OrangeFox source
         run: |
@@ -96,6 +108,14 @@ jobs:
           # trigger the hook; it copies vendor_boot.img to OrangeFox-<ver>-<type>-<device>.img.
           mka adbd vendorbootimage 2>&1 | tee /tmp/build-vendorboot.log
           mka adbd recoveryimage 2>&1 | tee /tmp/build-recoveryimage.log
+          ccache -s || true
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/ccache
+          key: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-${{ github.run_id }}
 
       - name: Verify the vendor_boot layout
         working-directory: ${{ env.SOURCE_DIR }}
