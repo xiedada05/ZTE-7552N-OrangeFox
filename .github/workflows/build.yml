@@ -27,9 +27,7 @@ jobs:
       FOX_BRANCH: ${{ inputs.fox_branch || '12.1' }}
       DEVICE: P720S20
       DEVICE_PATH: device/zte/P720S20
-      # Outside the checked-out workspace: the device tree is copied from the
-      # workspace into the source tree, which must not contain it already.
-      SOURCE_DIR: ${{ runner.temp }}/orangefox
+      SOURCE_DIR: ${{ github.workspace }}/orangefox
     steps:
       - name: Check out the device tree
         uses: actions/checkout@v4
@@ -57,7 +55,9 @@ jobs:
       - name: Install the device tree
         run: |
           mkdir -p "$SOURCE_DIR/$(dirname "$DEVICE_PATH")"
-          rsync -a --exclude .git --exclude .github "$GITHUB_WORKSPACE/" "$SOURCE_DIR/$DEVICE_PATH/"
+          # The source tree lives inside the workspace, so exclude it from the copy.
+          rsync -a --exclude .git --exclude .github --exclude /orangefox \
+              "$GITHUB_WORKSPACE/" "$SOURCE_DIR/$DEVICE_PATH/"
 
       - name: Build the vendor_boot image
         working-directory: ${{ env.SOURCE_DIR }}
