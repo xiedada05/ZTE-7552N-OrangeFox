@@ -9,6 +9,9 @@
 # twrp_P720S20 and the common configuration still comes from vendor/twrp; the
 # OrangeFox sources replace bootable/recovery and system/vold after the sync.
 
+# Needed by the inherit-product calls below (including fox_P720S20.mk).
+DEVICE_PATH := device/zte/P720S20
+
 # 64-bit recovery userspace.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 
