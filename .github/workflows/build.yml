@@ -47,8 +47,10 @@ jobs:
 
       - name: Sync the OrangeFox source
         run: |
+          # orangefox_sync.sh reads its patch files relative to the working directory
           git clone --depth 1 https://gitlab.com/OrangeFox/sync.git /tmp/orangefox-sync
-          /tmp/orangefox-sync/orangefox_sync.sh --branch "$FOX_BRANCH" --path "$SOURCE_DIR"
+          cd /tmp/orangefox-sync
+          ./orangefox_sync.sh --branch "$FOX_BRANCH" --path "$SOURCE_DIR"
 
       - name: Install the device tree
         run: |
