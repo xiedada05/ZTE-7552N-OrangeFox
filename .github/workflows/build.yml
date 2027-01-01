@@ -27,7 +27,9 @@ jobs:
       FOX_BRANCH: ${{ inputs.fox_branch || '12.1' }}
       DEVICE: P720S20
       DEVICE_PATH: device/zte/P720S20
-      SOURCE_DIR: ${{ github.workspace }}/orangefox
+      # Outside the checked-out workspace: the device tree is copied from the
+      # workspace into the source tree, which must not contain it already.
+      SOURCE_DIR: ${{ runner.temp }}/orangefox
     steps:
       - name: Check out the device tree
         uses: actions/checkout@v4
