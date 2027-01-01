@@ -1,0 +1,114 @@
+name: Build OrangeFox
+
+on:
+  workflow_dispatch:
+    inputs:
+      fox_branch:
+        description: "OrangeFox sync branch (orangefox_sync.sh --branch)"
+        required: false
+        default: "12.1"
+      publish_release:
+        description: "Also upload the image as a GitHub release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    env:
+      FOX_BRANCH: ${{ inputs.fox_branch || '12.1' }}
+      DEVICE: P720S20
+      DEVICE_PATH: device/zte/P720S20
+      SOURCE_DIR: ${{ github.workspace }}/orangefox
+    steps:
+      - name: Check out the device tree
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Add swap space
+        uses: pierotofy/set-swap-space@master
+        with:
+          swap-size-gb: 12
+
+      - name: Install the build environment
+        run: |
+          git clone --depth 1 https://gitlab.com/OrangeFox/misc/scripts.git /tmp/orangefox-scripts
+          sudo bash /tmp/orangefox-scripts/setup/android_build_env.sh
+
+      - name: Sync the OrangeFox source
+        run: |
+          git clone --depth 1 https://gitlab.com/OrangeFox/sync.git /tmp/orangefox-sync
+          /tmp/orangefox-sync/orangefox_sync.sh --branch "$FOX_BRANCH" --path "$SOURCE_DIR"
+
+      - name: Install the device tree
+        run: |
+          mkdir -p "$SOURCE_DIR/$(dirname "$DEVICE_PATH")"
+          rsync -a --exclude .git --exclude .github "$GITHUB_WORKSPACE/" "$SOURCE_DIR/$DEVICE_PATH/"
+
+      - name: Build the vendor_boot image
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          set -o pipefail
+          echo "bootable/recovery: $(git -C bootable/recovery rev-parse --short HEAD) $(git -C bootable/recovery branch --show-current)"
+          echo "system/vold:       $(git -C system/vold rev-parse --short HEAD) $(git -C system/vold branch --show-current)"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          source build/envsetup.sh
+          lunch "twrp_${DEVICE}-eng"
+          echo "--- FOX/OF variables seen by OrangeFox"
+          grep -E '^declare -x (FOX|OF)_' "/tmp/${DEVICE}/fox_env.sh" || true
+          # OrangeFox's post-processing hook for a non-AVB vendor_boot build hangs
+          # off the recoveryimage phony target, so build the image first and then
+          # trigger the hook; it copies vendor_boot.img to OrangeFox-<ver>-<type>-<device>.img.
+          mka adbd vendorbootimage 2>&1 | tee /tmp/build-vendorboot.log
+          mka adbd recoveryimage 2>&1 | tee /tmp/build-recoveryimage.log
+
+      - name: Verify the vendor_boot layout
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: |
+          out="out/target/product/${DEVICE}"
+          ls -la "${out}"/vendor_boot.img "${out}"/OrangeFox-* || true
+          image="$(ls "${out}"/OrangeFox-*-"${DEVICE}".img)"
+          python3 "$DEVICE_PATH/tools/check_vendor_boot.py" "$image"
+          echo "IMAGE_PATH=${SOURCE_DIR}/${image}" >> "$GITHUB_ENV"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          stem="OrangeFox-${DEVICE}-$(date +%Y%m%d)-${GITHUB_SHA::7}"
+          xz -9e -T0 -k -c "$IMAGE_PATH" > "$GITHUB_WORKSPACE/artifacts/${stem}.img.xz"
+          ( cd "$GITHUB_WORKSPACE/artifacts" && md5sum "${stem}.img.xz" > "${stem}.img.xz.md5" )
+          cp "${SOURCE_DIR}/out/target/product/${DEVICE}/recovery/root/ramdisk-files.sha256sum" "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+          cp /tmp/build-vendorboot.log /tmp/build-recoveryimage.log "$GITHUB_WORKSPACE/artifacts/" 2>/dev/null || true
+          echo "STEM=${stem}" >> "$GITHUB_ENV"
+          ls -la "$GITHUB_WORKSPACE/artifacts"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: OrangeFox-${{ env.DEVICE }}-${{ github.run_number }}
+          path: artifacts/
+          if-no-files-found: warn
+
+      - name: Publish release
+        if: ${{ inputs.publish_release }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.run_id }}
+          name: OrangeFox for ${{ env.DEVICE }} (build ${{ github.run_number }})
+          body: |
+            OrangeFox vendor_boot image for the ZTE 7552N (P720S20).
+            Decompress, then flash with `fastboot flash vendor_boot OrangeFox-P720S20-*.img`.
+          files: |
+            artifacts/${{ env.STEM }}.img.xz
+            artifacts/${{ env.STEM }}.img.xz.md5

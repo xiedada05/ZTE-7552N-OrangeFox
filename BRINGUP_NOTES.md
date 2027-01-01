@@ -1,13 +1,16 @@
 # Bring-up notes
 
-Last updated: 2026-08-13
+Last updated: 2027-01-01
 
 ## Current status
 
-The device boots Android normally and starts TWRP from `vendor_boot`. The
-following recovery paths have been verified on hardware:
+OrangeFox 12.1 is built into `vendor_boot` with the stock boot-chain layout.
+The tree is a port of the TeamWin 12.1 tree (commit `2508fc0` of
+byf3332/ZTE-7552N-P720S20-devicetree), on which the following paths were
+verified on hardware. The OrangeFox build itself has not yet been flashed; the
+checklist at the end of this file is the first device run.
 
-- user 0 FBE password decryption and internal storage access
+- user 0 FBE password decryption and internal storage access (MyOS 13)
 - ADB and MTP
 - EROFS logical partition mounting
 - USB OTG storage mounting
@@ -18,9 +21,27 @@ following recovery paths have been verified on hardware:
 Installation, wipe, and backup are present but have not been exercised on the
 device.
 
+## Differences from the TeamWin tree
+
+- Product name stays `twrp_P720S20`; OrangeFox-specific variables are in
+  `fox_P720S20.mk` (`OF_DEFAULT_TIMEZONE`, `OF_NO_REFLASH_CURRENT_ORANGEFOX`)
+  and `vendorsetup.sh` (`FOX_VIRTUAL_AB_DEVICE`, `FOX_DISABLE_UPDATEZIP`,
+  `FOX_SETTINGS_ROOT_DIRECTORY`, `FOX_USE_MISANS_FONTS`).
+- `TW_BRIGHTNESS_PATH` points at `sprd_backlight` (0..255, from
+  `drivers/gpu/drm/sprd/sprd_bl.c`) so the brightness slider and screen-off
+  work over PWM in addition to the CRTC blanking of the generic DRM backend.
+- Three TeamWin-tree patches are dropped (timezone default, user-list reset,
+  hidden advanced-menu entries) because OrangeFox covers them natively; the
+  reboot-BCB and USB-OTG installers were re-anchored on OrangeFox's
+  `tw_reboot` (which has its own deactivation step) and its `/usb_otg`
+  translation; `install_p720s20_screen_timeout.py` keeps the five-minute
+  screen-off default.
+- The zip installer and the "reflash current OrangeFox" action are disabled:
+  both assume a recovery ramdisk fragment that this vendor_boot layout lacks.
+
 ## Vendor boot integration
 
-P720S20 has no standalone recovery partition. TWRP is built into
+P720S20 has no standalone recovery partition. OrangeFox is built into
 `vendor_boot` while retaining the stock boot-chain layout:
 
 - vendor boot header version 4
@@ -28,28 +49,35 @@ P720S20 has no standalone recovery partition. TWRP is built into
 - legacy LZ4 ramdisk compression
 - stock DTB and vendor boot address fields
 - stock first-stage ramdisk, fstab variants, platform services, and kernel modules
-- TWRP recovery userspace in the same vendor ramdisk
+- OrangeFox recovery userspace in the same vendor ramdisk
 
-The resulting image is checked against the 104857600-byte partition size and
-the device-specific vendor boot header values during the build.
+`tools/check_vendor_boot.py` validates every header field of the built image
+against the stock layout; the workflow runs it on the packaged image. The
+partition size is enforced by `BOARD_VENDOR_BOOTIMAGE_PARTITION_SIZE`.
 
 ## Storage and decryption
 
 The recovery fstab follows the device's F2FS userdata and metadata-encryption
-configuration. User 0 credential decryption uses the device KeyMint,
-Gatekeeper, Trusty, and storage-proxy services. Recovery restores the
-device-encrypted key state before credential decryption and remounts `/data`
-for access to `/data/media/0`.
+configuration; a LineageOS GSI runs on the stock vendor and therefore uses the
+same `/data` and `/metadata` layout. User 0 credential decryption uses the
+device KeyMint, Gatekeeper, Trusty, and storage-proxy services. Recovery
+restores the device-encrypted key state before credential decryption and
+remounts `/data` for access to `/data/media/0`.
 
-Metadata-encryption key blobs are bound to the OS patch level. Before starting
-Trusty KeyMint, recovery reads Android release, SDK, and security-patch values
-from the active slot's `system/build.prop` and updates its read-only properties.
-This keeps decryption compatible across ROM versions without baking a specific
-LineageOS release or patch level into the recovery build. If the active system
-partition cannot be mounted/read, recovery leaves KeyMint stopped and logs the
-failure instead of attempting a known-incompatible metadata-key unwrap. Startup
-waits briefly for TWRP's logical `system_<slot>` mapper device, which is created
-after the early init property-sync trigger fires.
+Metadata-encryption key blobs are bound to the OS patch level, and the Trusty
+KeyMint TA rejects keys newer than the patch level the recovery reports
+(`Key blob invalid! key patchlevel`), which is what broke decryption on a
+LineageOS 22.1 GSI with a recovery that hard-coded the stock values. Before
+KeyMint starts, `p720s20-sync-rom-properties` mounts the active slot's
+`system` partition read-only (EROFS, or ext4 with `noload`), reads Android
+release, SDK, and security patch from `build.prop`, and updates the recovery's
+properties through `libresetprop`. The KeyMint libraries read exactly
+`ro.build.version.release`, `ro.build.version.security_patch`, and
+`ro.vendor.build.security_patch`. If the system partition cannot be read, the
+script falls back to the stock MyOS values (Android 13, SDK 33, patch
+`2024-08-05`) and still releases KeyMint, so the stock ROM keeps decrypting;
+`p720s20.rom_props.fallback` is set to `1` in that case and the reason is
+logged to the kernel log and to `/tmp/recovery.log`.
 
 Logical EROFS partitions use the recovery fs_mgr fstab. USB OTG volumes are
 created from Android vold disk events, with the first volume exposed as
@@ -58,13 +86,14 @@ created from Android vold disk events, with the first volume exposed as
 ## Reboot and fastbootd
 
 Reboot handling preserves the Unisoc boot-mode request and BCB command long
-enough for LK and recovery init to consume it. Normal Android reboots clear the
-stale recovery request, while recovery and fastbootd requests retain their
-required BCB state.
+enough for LK and recovery init to consume them. Normal Android reboots clear
+the stale recovery request, while recovery and fastbootd requests retain their
+required BCB state. OrangeFox's deactivation step before reboot is kept.
 
 Fastbootd uses the recovery fastboot service, the recovery BootControl HAL,
-the fs_mgr fstab, and the device Health HAL. Its USB gadget mode has been
-verified with a host fastboot connection and a successful `vendor_boot` flash.
+the fs_mgr fstab, and the device Health HAL. Its USB gadget mode was verified
+with a host fastboot connection and a successful `vendor_boot` flash on the
+TeamWin build.
 
 ## USB behavior
 
@@ -74,13 +103,10 @@ switches the gadget to fastboot FunctionFS and enumerates as a fastboot device.
 
 ## UI behavior
 
-Unsupported recovery-install actions are removed from the Advanced menu.
-Single-user decryption state suppresses the redundant `Decrypt Users` action
-after user 0 is unlocked. CPU temperature is read from
-`/sys/class/thermal/thermal_zone4/temp`.
-
-Screen blanking is classified as Won't Fix for this bring-up. The recovery
-keeps screen timeout disabled and the power key opens the lock overlay.
+The default language is loaded before the decryption prompt. CPU temperature is
+read from `/sys/class/thermal/thermal_zone4/temp`. Screen blanking is enabled
+with a five-minute default; the generic DRM backend blanks through the CRTC
+and the brightness slider drives `sprd_backlight`.
 
 ## Stock vendor_boot reference
 
@@ -99,3 +125,26 @@ keeps screen timeout disabled and the power key opens the lock overlay.
 | Ramdisk type | `PLATFORM` (1) |
 | Ramdisk name | empty |
 | Bootconfig size | 0 |
+
+## First device run checklist
+
+Back up the stock `vendor_boot` partition before flashing (for example with
+`dd if=/dev/block/by-name/vendor_boot of=/sdcard/vendor_boot.stock.img` from a
+rooted system, or keep the stock firmware package at hand).
+
+1. Boot OrangeFox from `vendor_boot`; the screen lights up and touches work.
+2. `adb shell getprop | grep p720s20` shows `p720s20.rom_props.ready=1` and
+   no `p720s20.rom_props.fallback`; the log line
+   `p720s20-rom-properties: using Android <release> / SDK <sdk> / patch <patch>`
+   matches the installed ROM.
+3. `adb shell getprop ro.build.version.security_patch` matches the ROM's patch
+   level.
+4. Entering the lockscreen credential decrypts user 0 and `/data/media/0`
+   becomes browseable, on both MyOS 13 and the LineageOS 22.1 GSI. The
+   recovery log shows no `Key blob invalid! key patchlevel`.
+5. Internal storage, MTP, ADB, and an OTG drive (first volume at `/usb-otg`).
+6. Reboot to system, recovery, and bootloader; fastbootd enumerates.
+7. Screen blanks after five minutes and comes back on touch; the brightness
+   slider changes the backlight.
+8. Format and backup/restore were untested on the TeamWin tree as well; try
+   them only after a full backup.

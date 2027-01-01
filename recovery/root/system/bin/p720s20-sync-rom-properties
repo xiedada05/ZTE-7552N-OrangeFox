@@ -1,15 +1,41 @@
 #!/system/bin/sh
 
+# Values of the stock MyOS 13 build. They are the fallback when the active
+# system partition cannot be read, so the stock ROM still decrypts.
+STOCK_RELEASE="13"
+STOCK_SDK="33"
+STOCK_SECURITY_PATCH="2024-08-05"
+
 log() {
     echo "p720s20-rom-properties: $*" >&2
+    [ -w /tmp/recovery.log ] && echo "p720s20-rom-properties: $*" >> /tmp/recovery.log
+    return 0
+}
+
+set_rom_property() {
+    /system/bin/p720s20-set-rom-prop "$1" "$2"
+}
+
+# KeyMint is started in every outcome. With the stock values a stock ROM keeps
+# decrypting; any other ROM then fails inside KeyMint with the same "key
+# patchlevel" message that a missing service would only hide.
+finish_with_stock_values() {
+    log "property sync failed ($*); using the stock MyOS values instead"
+    set_rom_property ro.build.version.release "$STOCK_RELEASE"
+    set_rom_property ro.build.version.release_or_codename "$STOCK_RELEASE"
+    set_rom_property ro.build.version.sdk "$STOCK_SDK"
+    set_rom_property ro.build.version.security_patch "$STOCK_SECURITY_PATCH"
+    set_rom_property ro.vendor.build.security_patch "$STOCK_SECURITY_PATCH"
+    setprop p720s20.rom_props.fallback 1
+    setprop p720s20.rom_props.ready 1
+    exit 1
 }
 
 slot_suffix="$(getprop ro.boot.slot_suffix)"
 case "$slot_suffix" in
     _a|_b) ;;
     *)
-        log "invalid active slot suffix: '$slot_suffix'"
-        exit 1
+        finish_with_stock_values "invalid active slot suffix: '$slot_suffix'"
         ;;
 esac
 
@@ -17,19 +43,17 @@ system_block="/dev/block/mapper/system${slot_suffix}"
 wait_seconds=0
 while [ ! -b "$system_block" ]; do
     if [ "$wait_seconds" -ge 60 ]; then
-        log "active system block device is still missing: $system_block"
-        exit 1
+        finish_with_stock_values "active system block device is still missing: $system_block"
     fi
     sleep 1
     wait_seconds=$((wait_seconds + 1))
 done
 
 mount_dir="/mnt/p720s20-rom-system"
-mkdir -p "$mount_dir" || exit 1
+mkdir -p "$mount_dir" || finish_with_stock_values "cannot create $mount_dir"
 if ! mount -t erofs -o ro "$system_block" "$mount_dir" 2>/dev/null; then
     if ! mount -t ext4 -o ro,noload "$system_block" "$mount_dir" 2>/dev/null; then
-        log "cannot mount active system partition read-only"
-        exit 1
+        finish_with_stock_values "cannot mount active system partition read-only"
     fi
 fi
 
@@ -39,8 +63,7 @@ elif [ -r "$mount_dir/build.prop" ]; then
     build_prop="$mount_dir/build.prop"
 else
     umount "$mount_dir"
-    log "build.prop not found in active system partition"
-    exit 1
+    finish_with_stock_values "build.prop not found in active system partition"
 fi
 
 read_rom_property() {
@@ -56,53 +79,43 @@ if [ -z "$rom_codename" ]; then
     rom_codename="$rom_release"
 fi
 
-umount "$mount_dir" || {
-    log "cannot unmount active system partition"
-    exit 1
-}
+umount "$mount_dir" || log "cannot unmount active system partition"
 
 case "$rom_release" in
     ""|*[!A-Za-z0-9._-]*)
-        log "invalid Android release in $build_prop"
-        exit 1
+        finish_with_stock_values "invalid Android release in $build_prop"
         ;;
 esac
 case "$rom_codename" in
     ""|*[!A-Za-z0-9._-]*)
-        log "invalid Android release codename in $build_prop"
-        exit 1
+        finish_with_stock_values "invalid Android release codename in $build_prop"
         ;;
 esac
 case "$rom_sdk" in
     ""|*[!0-9]*)
-        log "invalid Android SDK level in $build_prop"
-        exit 1
+        finish_with_stock_values "invalid Android SDK level in $build_prop"
         ;;
 esac
 case "$rom_security_patch" in
     [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
     *)
-        log "invalid Android security patch in $build_prop"
-        exit 1
+        finish_with_stock_values "invalid Android security patch in $build_prop"
         ;;
 esac
 
-set_rom_property() {
-    if ! /system/bin/p720s20-set-rom-prop "$1" "$2"; then
-        log "failed to update $1"
-        exit 1
-    fi
-}
-
-set_rom_property ro.build.version.release "$rom_release"
-set_rom_property ro.build.version.release_or_codename "$rom_codename"
-set_rom_property ro.build.version.sdk "$rom_sdk"
-set_rom_property ro.build.version.security_patch "$rom_security_patch"
-set_rom_property ro.vendor.build.security_patch "$rom_security_patch"
+set_rom_property ro.build.version.release "$rom_release" \
+    || finish_with_stock_values "failed to update ro.build.version.release"
+set_rom_property ro.build.version.release_or_codename "$rom_codename" \
+    || finish_with_stock_values "failed to update ro.build.version.release_or_codename"
+set_rom_property ro.build.version.sdk "$rom_sdk" \
+    || finish_with_stock_values "failed to update ro.build.version.sdk"
+set_rom_property ro.build.version.security_patch "$rom_security_patch" \
+    || finish_with_stock_values "failed to update ro.build.version.security_patch"
+set_rom_property ro.vendor.build.security_patch "$rom_security_patch" \
+    || finish_with_stock_values "failed to update ro.vendor.build.security_patch"
 
 if [ "$(getprop ro.build.version.security_patch)" != "$rom_security_patch" ]; then
-    log "failed to update recovery security patch property"
-    exit 1
+    finish_with_stock_values "recovery security patch property did not change"
 fi
 
 log "using Android $rom_release / SDK $rom_sdk / patch $rom_security_patch"
