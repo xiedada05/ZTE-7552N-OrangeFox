@@ -5,6 +5,10 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 
+# OrangeFox 12.1 keeps the TeamWin product naming, so the lunch target stays
+# twrp_P720S20 and the common configuration still comes from vendor/twrp; the
+# OrangeFox sources replace bootable/recovery and system/vold after the sync.
+
 # 64-bit recovery userspace.
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit.mk)
 
@@ -17,6 +21,9 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/generic_ramdisk.mk)
 
 # TWRP common configuration.
 $(call inherit-product, vendor/twrp/config/common.mk)
+
+# OrangeFox-specific flags.
+$(call inherit-product-if-exists, $(DEVICE_PATH)/fox_P720S20.mk)
 
 # Device-specific configuration.
 $(call inherit-product, device/zte/P720S20/device.mk)

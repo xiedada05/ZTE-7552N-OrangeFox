@@ -1,0 +1,4 @@
+# Build outputs that the workflow produces locally.
+*.img.xz
+*.md5
+__pycache__/

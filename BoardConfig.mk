@@ -49,6 +49,12 @@ TARGET_NO_BOOTLOADER := true
 # Display
 TARGET_SCREEN_DENSITY := 213
 TARGET_RECOVERY_PIXEL_FORMAT := RGBX_8888
+# sprd-drm registers "sprd_backlight" with a 0..255 range (sprd_bl.c). The
+# generic DRM backend blanks the panel through the CRTC; this path drives the
+# PWM level for OrangeFox's brightness slider.
+TW_BRIGHTNESS_PATH := "/sys/class/backlight/sprd_backlight/brightness"
+TW_MAX_BRIGHTNESS := 255
+TW_DEFAULT_BRIGHTNESS := 128
 
 # Stock vendor_boot v4 geometry
 TARGET_NO_KERNEL := true

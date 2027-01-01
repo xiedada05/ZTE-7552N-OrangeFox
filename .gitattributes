@@ -1,0 +1,16 @@
+# Every text file here is consumed by a Linux build host or by the device
+# itself (init rc, fstab, patches, shell scripts), so line endings stay LF
+# regardless of the platform the tree is edited on.
+* text=auto eol=lf
+
+# Stock firmware payloads and the DTB must never be line-ending converted.
+*.ko binary
+*.so binary
+*.img binary
+*.lz4 binary
+*.elf binary
+recovery/root/first_stage_ramdisk/system/bin/* binary
+recovery/root/system/bin/hw/* binary
+recovery/root/system/bin/sprdstorageproxyd binary
+recovery/root/system/bin/tee_rpc binary
+recovery/root/system/bin/tsupplicant binary
