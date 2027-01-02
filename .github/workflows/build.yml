@@ -53,10 +53,14 @@ jobs:
       - name: Add swap space
         uses: pierotofy/set-swap-space@master
         with:
-          swap-size-gb: 12
+          swap-size-gb: 16
 
       - name: Install the build environment
         run: |
+          # Soong analysis of the full manifest exceeds the 16GB runner RAM;
+          # systemd-oomd SIGTERMs the whole build cgroup (exit 143) instead of
+          # letting it swap. Disable it - the build may thrash but will finish.
+          sudo systemctl disable --now systemd-oomd || true
           git clone --depth 1 https://gitlab.com/OrangeFox/misc/scripts.git /tmp/orangefox-scripts
           sudo bash /tmp/orangefox-scripts/setup/android_build_env.sh
 
