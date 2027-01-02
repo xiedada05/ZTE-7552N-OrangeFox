@@ -113,4 +113,7 @@
 
     <!-- LAST: Remove unused projects for minimal manifest -->
     <include name="remove-minimal.xml"/>
+
+    <!-- P720S20 CI: prune projects the recovery build never touches. Keep LAST. -->
+    <include name="p720s20-prune.xml"/>
 </manifest>
