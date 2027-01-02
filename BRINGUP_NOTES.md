@@ -64,6 +64,49 @@ device.
   implements on/off, so there is no amplitude control on this hardware.
   `tools/vibtest.c` is the standalone prototype used to verify the interface.
 
+## WiFi bring-up (in progress)
+
+The Unisoc SC2355 combo (WiFi/BT/FM) is driven by `sprd_wlan_combo.ko` +
+`wcn_bsp.ko` + `pcie-sprd*.ko` from vendor_dlkm; these are NOT in the recovery
+seed and must be insmodded in that order (`sipc_core` is already loaded). The
+CP2 firmware does not live in a filesystem: the wcn_bsp driver reads the raw
+partition `/dev/block/by-name/wcnmodem_a` directly. Power-on is automatic when
+`wcn_bsp` loads (`WCN_AUTO`); after power-on the SDIO card enumerates, CP2
+boots, and `wlan0` registers. Verified working in recovery on 2027-01-02: scan
+found the apartment APs; wpa_supplicant (borrowed Android 13/15 AIDL build
+plus its linked libs) associated and completed the WPA2 4-way handshake.
+
+Two remaining obstacles, both documented for the next session:
+
+- Firmware/bring-up quirks: ueventd's firmware search paths do not include
+  `/odm/etc/firmware` where the odm partition keeps `wcnmodem.bin`, so the
+  file must be staged into the ramdisk's `/vendor/firmware/` before the
+  modules load; a missing file makes the first auto power-on fail and roll
+  back (probe of sprd-marlin3:wlan returns 1). Loading the module chain
+  coincides with a brief adb disconnect (USB re-negotiation, also triggered
+  by mounting /data which starts MTP); long-running daemons launched from an
+  adb session die with it when the session's cgroup is cleaned up - launch
+  them from a session that stays open, or as an init service.
+- Data path: after the 4-way handshake completes, no further frames surface
+  (no DHCP OFFER; AF_PACKET on wlan0 sees nothing; netdev counters freeze),
+  while EAPOL clearly flowed (control-port path). Suspected to involve the
+  SIPA packet-accelerator routing or a vendor command the GSI's WiFi HAL
+  issues (GSI issued only auxiliary vendor ops: get_support_feature,
+  start_logging, set_sar_limits, enable_nd_offload). Next steps: strace the
+  failing `defaultServiceManager()` binder transaction (AIDL
+  wpa_supplicant must register ISupplicant with the recovery
+  servicemanager, which also requires a framework VINTF manifest declaring
+  `android.hardware.wifi.supplicant.ISupplicant/default` in
+  `/system/etc/vintf/manifest.xml` plus a valid `/system/manifest.xml` -
+  both ramdisk files that must ship in the tree); or build a binder-free
+  wpa_supplicant.
+
+Prototype tools (NDK-built, patterns verified on device):
+`tools/wcn_start.c` (CP2 power ioctl probe), `tools/dhcpc.c` (minimal DHCP
+client - must bind source port 68 or replies are missed), `tools/wpa_ctl.c`
+(wpa_ctrl protocol client - status/scan/select without wpa_cli),
+`tools/pktsniff.c` (AF_PACKET sniffer).
+
 ## Vendor boot integration
 
 P720S20 has no standalone recovery partition. OrangeFox is built into
