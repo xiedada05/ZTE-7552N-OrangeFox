@@ -8,5 +8,5 @@
 PRODUCT_MAKEFILES := \
     $(LOCAL_DIR)/twrp_P720S20.mk
 
-COMMON_LUNCH_CHOICES := \
-    twrp_P720S20-eng
+# AOSP 16 selects a release configuration as well (twrp_P720S20-bp2a-eng);
+# leaving COMMON_LUNCH_CHOICES unset like the reference Mondrian tree.

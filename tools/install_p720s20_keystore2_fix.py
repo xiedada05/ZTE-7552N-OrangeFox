@@ -6,14 +6,14 @@ from pathlib import Path
 def replace_one(text: str, old: str, new: str, name: str) -> str:
     count = text.count(old)
     if count != 1:
-        raise SystemExit(f"unexpected TeamWin {name} source state: {count} matches")
+        raise SystemExit(f"unexpected {name} source state: {count} matches")
     return text.replace(old, new, 1)
 
 
-if len(sys.argv) != 6:
+if len(sys.argv) != 5:
     raise SystemExit(
         f"usage: {sys.argv[0]} "
-        "KEYMASTER_CPP KEYMASTER_H KEYSTORAGE_CPP METADATACRYPT_CPP KEYUTIL_CPP"
+        "KEYSTORE_CPP KEYSTORE_H KEYSTORAGE_CPP METADATACRYPT_CPP"
     )
 
 cpp_path = Path(sys.argv[1])
@@ -22,14 +22,14 @@ cpp_marker = "P720S20: do not abort a Keystore2 operation after finish"
 if cpp_marker not in cpp:
     cpp = replace_one(
         cpp,
-        """KeymasterOperation::~KeymasterOperation() {
+        """KeystoreOperation::~KeystoreOperation() {
     if (ks2Operation) ks2Operation->abort();
 }""",
-        f"""KeymasterOperation::~KeymasterOperation() {{
+        f"""KeystoreOperation::~KeystoreOperation() {{
     // {cpp_marker}.
     if (ks2Operation && !operationFinished) ks2Operation->abort();
 }}""",
-        "KeymasterOperation destructor",
+        "KeystoreOperation destructor",
     )
     cpp = replace_one(
         cpp,
@@ -57,7 +57,7 @@ if cpp_marker not in cpp:
 
     return true;
 }""",
-        "KeymasterOperation::finish",
+        "KeystoreOperation::finish",
     )
     cpp_path.write_text(cpp)
     print(f"Installed P720S20 Keystore2 operation lifecycle fix in {cpp_path}")
@@ -72,7 +72,7 @@ if header_marker not in header:
         header,
         """    explicit operator bool() const { return (bool)ks2Operation; }""",
         """    explicit operator bool() const { return (bool)ks2Operation && !operationFinished; }""",
-        "KeymasterOperation validity",
+        "KeystoreOperation validity",
     )
     header = replace_one(
         header,
@@ -87,17 +87,17 @@ if header_marker not in header:
         rhs.operationFinished = true;
 
         return *this;""",
-        "KeymasterOperation move assignment",
+        "KeystoreOperation move assignment",
     )
     header = replace_one(
         header,
         """    km::ErrorCode errorCode;
-    DISALLOW_COPY_AND_ASSIGN(KeymasterOperation);""",
+    DISALLOW_COPY_AND_ASSIGN(KeystoreOperation);""",
         f"""    km::ErrorCode errorCode;
     // {header_marker}.
     bool operationFinished = false;
-    DISALLOW_COPY_AND_ASSIGN(KeymasterOperation);""",
-        "KeymasterOperation state",
+    DISALLOW_COPY_AND_ASSIGN(KeystoreOperation);""",
+        "KeystoreOperation state",
     )
     header_path.write_text(header)
     print(f"Installed P720S20 Keystore2 finished-operation state in {header_path}")
@@ -130,50 +130,12 @@ metadata_marker = "P720S20: recovery must not query BootControl for vold checkpo
 if metadata_marker not in metadata:
     metadata = replace_one(
         metadata,
-        """                                    android::vold::cp_needsCheckpoint(), true);""",
+        """                                    android::vold::cp_needsCheckpoint(), needs_encrypt);""",
         f"""                                    // {metadata_marker}.
-                                    false, true);""",
+                                    false, needs_encrypt);""",
         "MetadataCrypt recovery checkpoint handling",
     )
     metadata_path.write_text(metadata)
     print(f"Installed P720S20 non-checkpoint data mount in {metadata_path}")
 else:
     print(f"P720S20 non-checkpoint data mount already installed in {metadata_path}")
-
-
-keyutil_path = Path(sys.argv[5])
-keyutil = keyutil_path.read_text()
-keyutil_marker = "P720S20: create the fscrypt session keyring for recovery mounts"
-if keyutil_marker not in keyutil:
-    keyutil = replace_one(
-        keyutil,
-        '''static bool fscryptKeyring(key_serial_t* device_keyring) {
-    *device_keyring = keyctl_search(KEY_SPEC_SESSION_KEYRING, "keyring", "fscrypt", 0);
-    if (*device_keyring == -1) {
-        PLOG(ERROR) << "Unable to find device keyring";
-        return false;
-    }
-    return true;
-}''',
-        f'''static bool fscryptKeyring(key_serial_t* device_keyring) {{
-    *device_keyring = keyctl_search(KEY_SPEC_SESSION_KEYRING, "keyring", "fscrypt", 0);
-    if (*device_keyring == -1 && errno == ENOKEY) {{
-        // {keyutil_marker}.
-        *device_keyring =
-                add_key("keyring", "fscrypt", nullptr, 0, KEY_SPEC_SESSION_KEYRING);
-        if (*device_keyring != -1) {{
-            LOG(INFO) << "Created fscrypt session keyring with id " << *device_keyring;
-        }}
-    }}
-    if (*device_keyring == -1) {{
-        PLOG(ERROR) << "Unable to find or create device keyring";
-        return false;
-    }}
-    return true;
-}}''',
-        "fscrypt session keyring creation",
-    )
-    keyutil_path.write_text(keyutil)
-    print(f"Installed P720S20 fscrypt session keyring fix in {keyutil_path}")
-else:
-    print(f"P720S20 fscrypt session keyring fix already installed in {keyutil_path}")

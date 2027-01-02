@@ -1,12 +1,8 @@
-name: Build OrangeFox
+name: Build OrangeFox (fox_16.0)
 
 on:
   workflow_dispatch:
     inputs:
-      fox_branch:
-        description: "OrangeFox sync branch (orangefox_sync.sh --branch)"
-        required: false
-        default: "12.1"
       publish_release:
         description: "Also upload the image as a GitHub release"
         type: boolean
@@ -24,16 +20,16 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 360
     env:
-      FOX_BRANCH: ${{ inputs.fox_branch || '12.1' }}
       DEVICE: P720S20
       DEVICE_PATH: device/zte/P720S20
       SOURCE_DIR: ${{ github.workspace }}/orangefox
+      FOX_BUILD_DEVICE: P720S20
+      ALLOW_MISSING_DEPENDENCIES: "true"
       # ccache for C/C++ compiles: Soong takes the compiler wrapper from
       # CC_WRAPPER, the legacy make build from USE_CCACHE + CCACHE_EXEC.
       # Cache and temp dir live under /tmp: the build shell cannot write
       # /home/runner/.ccache (mkdir of ccache's tmp dir fails with EROFS
-      # there even though /home/runner/work and /tmp stay writable), which
-      # killed the first ccache-wrapped compile.
+      # there even though /home/runner/work and /tmp stay writable).
       USE_CCACHE: "1"
       CCACHE_EXEC: /usr/bin/ccache
       CCACHE_DIR: /tmp/ccache
@@ -64,8 +60,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: /tmp/ccache
-          key: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-${{ github.run_id }}
-          restore-keys: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-
+          key: ofrp-16.0-P720S20-${{ github.run_id }}
+          restore-keys: ofrp-16.0-P720S20-
 
       - name: Prepare ccache
         run: |
@@ -74,18 +70,47 @@ jobs:
           ccache -z
           ccache -p | grep -E 'cache_dir|temporary_dir|max_size'
 
+      - name: Build the manifest repository
+        run: |
+          # manifest/ holds the OrangeFox fox_16.0 manifest with the AOSP remote
+          # pointed at the USTC mirror and bootable/recovery pinned to the
+          # fox_16.0_wifidev branch (the OF_ENABLE_WLAN stack).
+          manifest_repo=/tmp/fox-manifest-repo
+          rm -rf "$manifest_repo"
+          mkdir -p "$manifest_repo"
+          cp "$GITHUB_WORKSPACE"/manifest/*.xml "$manifest_repo"/
+          git -C "$manifest_repo" init -q -b main
+          git -C "$manifest_repo" add -A
+          git -C "$manifest_repo" -c user.name=ci -c user.email=ci@localhost \
+              commit -qm "P720S20 fox_16.0 manifest"
+
       - name: Sync the OrangeFox source
         run: |
-          # orangefox_sync.sh reads its patch files relative to the working directory
-          git clone --depth 1 https://gitlab.com/OrangeFox/sync.git /tmp/orangefox-sync
-          cd /tmp/orangefox-sync
-          ./orangefox_sync.sh --branch "$FOX_BRANCH" --path "$SOURCE_DIR"
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+          mkdir -p "$SOURCE_DIR"
+          cd "$SOURCE_DIR"
+          repo init --depth=1 -u "file:///tmp/fox-manifest-repo" -b main
+          # The full AOSP 16 manifest has ~390 projects; retry transient
+          # network failures (GitLab/CDN from Azure sometimes stalls).
+          synced=0
+          for attempt in 1 2 3; do
+            echo "--- repo sync attempt $attempt"
+            if repo sync -c -j8 --no-clone-bundle --no-tags --force-sync; then
+              synced=1
+              break
+            fi
+            sleep 15
+          done
+          test "$synced" = 1
+          df -h /
+          du -sh "$SOURCE_DIR" 2>/dev/null || true
 
       - name: Install the device tree
         run: |
           mkdir -p "$SOURCE_DIR/$(dirname "$DEVICE_PATH")"
           # The source tree lives inside the workspace, so exclude it from the copy.
-          rsync -a --exclude .git --exclude .github --exclude /orangefox \
+          rsync -a --exclude .git --exclude .github --exclude /orangefox --exclude /manifest \
               "$GITHUB_WORKSPACE/" "$SOURCE_DIR/$DEVICE_PATH/"
 
       - name: Build the vendor_boot image
@@ -94,15 +119,14 @@ jobs:
           set -o pipefail
           echo "bootable/recovery: $(git -C bootable/recovery rev-parse --short HEAD) $(git -C bootable/recovery branch --show-current)"
           echo "system/vold:       $(git -C system/vold rev-parse --short HEAD) $(git -C system/vold branch --show-current)"
-          export ALLOW_MISSING_DEPENDENCIES=true
-          # OrangeFox's envsetup tail returns non-zero when frameworks/base is
-          # not in the minimal manifest; that status is not an error.
+          echo "vendor/recovery:   $(git -C vendor/recovery rev-parse --short HEAD) $(git -C vendor/recovery branch --show-current)"
+          # OrangeFox's envsetup tail may return non-zero; that status is not an error.
           set +e
           source build/envsetup.sh
           set -e
-          lunch "twrp_${DEVICE}-eng"
+          lunch "twrp_${DEVICE}-bp2a-eng"
           echo "--- FOX/OF variables seen by OrangeFox"
-          grep -E '^declare -x (FOX|OF)_' "/tmp/${DEVICE}/fox_env.sh" || true
+          grep -E '^declare -x (FOX|OF)_' "/tmp/${DEVICE}/fox_env.sh" 2>/dev/null || true
           # OrangeFox's post-processing hook for a non-AVB vendor_boot build hangs
           # off the recoveryimage phony target, so build the image first and then
           # trigger the hook; it copies vendor_boot.img to OrangeFox-<ver>-<type>-<device>.img.
@@ -115,7 +139,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: /tmp/ccache
-          key: ofrp-${{ inputs.fox_branch || '12.1' }}-P720S20-${{ github.run_id }}
+          key: ofrp-16.0-P720S20-${{ github.run_id }}
 
       - name: Verify the vendor_boot layout
         working-directory: ${{ env.SOURCE_DIR }}
@@ -152,7 +176,7 @@ jobs:
           tag_name: ${{ github.run_id }}
           name: OrangeFox for ${{ env.DEVICE }} (build ${{ github.run_number }})
           body: |
-            OrangeFox vendor_boot image for the ZTE 7552N (P720S20).
+            OrangeFox fox_16.0 vendor_boot image for the ZTE 7552N (P720S20).
             Decompress, then flash with `fastboot flash vendor_boot OrangeFox-P720S20-*.img`.
           files: |
             artifacts/${{ env.STEM }}.img.xz

@@ -118,7 +118,7 @@ TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery.fs_mgr.fstab
 # Seed the PLATFORM ramdisk with the complete stock vendor ramdisk.
 # Disable Android first-stage AVB because this device's TrustOS bypass does not
 # affect libfs_avb after Linux starts. Keep TWRP's recovery policy and contexts.
-BOARD_RECOVERY_IMAGE_PREPARE = python3 $(DEVICE_PATH)/tools/extract_stock_vendor_ramdisk.py $(DEVICE_PATH)/prebuilt/vendor_ramdisk_stock.lz4 $(TARGET_VENDOR_RAMDISK_OUT) $(LZ4) && python3 $(DEVICE_PATH)/tools/install_ramdisk_fs_config.py $(TARGET_OUT) && cp -a $(DEVICE_PATH)/recovery/root/. $(TARGET_RECOVERY_ROOT_OUT)/ && python3 $(DEVICE_PATH)/tools/disable_first_stage_avb.py $(TARGET_VENDOR_RAMDISK_OUT) $(TARGET_RECOVERY_ROOT_OUT) && python3 $(DEVICE_PATH)/tools/prepare_recovery_ramdisks.py $(TARGET_VENDOR_RAMDISK_OUT) $(TARGET_RECOVERY_ROOT_OUT)
+BOARD_RECOVERY_IMAGE_PREPARE += python3 $(DEVICE_PATH)/tools/extract_stock_vendor_ramdisk.py $(DEVICE_PATH)/prebuilt/vendor_ramdisk_stock.lz4 $(TARGET_VENDOR_RAMDISK_OUT) $(LZ4) && python3 $(DEVICE_PATH)/tools/install_ramdisk_fs_config.py $(TARGET_OUT) && cp -a $(DEVICE_PATH)/recovery/root/. $(TARGET_RECOVERY_ROOT_OUT)/ && python3 $(DEVICE_PATH)/tools/disable_first_stage_avb.py $(TARGET_VENDOR_RAMDISK_OUT) $(TARGET_RECOVERY_ROOT_OUT) && python3 $(DEVICE_PATH)/tools/prepare_recovery_ramdisks.py $(TARGET_VENDOR_RAMDISK_OUT) $(TARGET_RECOVERY_ROOT_OUT)
 
 # Recovery SELinux: first bring-up uses a permissive recovery policy while
 # retaining the stock Unisoc init fragment.
@@ -141,6 +141,12 @@ TW_INCLUDE_FBE_METADATA_DECRYPT := true
 TW_HAS_DATA_MEDIA := true
 TW_USE_FSCRYPT_POLICY := 2
 TW_FORCE_KEYMASTER_VER := true
+
+# WLAN: OrangeFox's new-gen network stack (wlan.cpp + wpa_supplicant/wpa_cli/
+# dhcpdbg from the AOSP 16 wpa_supplicant_8). The Unisoc SC2355 combo driver
+# chain and firmware are loaded on demand by recovery/root/init.recovery.wifi.rc
+# when Wlan::Enable() sets sys.fox.wlan.up.
+OF_ENABLE_WLAN := 1
 
 # TWRP
 TW_THEME := portrait_hdpi

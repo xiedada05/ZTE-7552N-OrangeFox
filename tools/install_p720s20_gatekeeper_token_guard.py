@@ -3,6 +3,13 @@ import sys
 from pathlib import Path
 
 
+def replace_one(text: str, old: str, new: str, name: str) -> str:
+    count = text.count(old)
+    if count != 1:
+        raise SystemExit(f"unexpected {name} source state: {count} matches")
+    return text.replace(old, new, 1)
+
+
 if len(sys.argv) != 2:
     raise SystemExit(f"usage: {sys.argv[0]} DECRYPT_CPP")
 
@@ -14,92 +21,76 @@ if marker in text:
     print(f"P720S20 Gatekeeper token guard already installed in {path}")
     raise SystemExit(0)
 
-old = '''\t\t\tandroid::hardware::hidl_vec<uint8_t> gk_pwd_token_hidl;
-\t\t\tGKResponse gkResponse;
-\t\t\tgk_pwd_token_hidl.setToExternal(const_cast<uint8_t *>((const uint8_t *)gk_pwd_token), SHA512_DIGEST_LENGTH);
-\t\t\tandroid::hardware::Return<void> hwRet =
-\t\t\t\tgk_device->verify(fakeUid(user_id), 0 /* challenge */,
-\t\t\t\t\t\t\t\t  pwd_handle_hidl,
-\t\t\t\t\t\t\t\t  gk_pwd_token_hidl,
-\t\t\t\t\t\t\t\t  [&gkResponse]
-'''
+# The AOSP 16 vold Decrypt.cpp tries an AIDL Gatekeeper first and falls back to
+# the HIDL 1.0 service (which is what the stock Unisoc recovery starts). Only
+# the HIDL callback can return an empty payload, so the guard tracks whether
+# verify() actually delivered a usable token before unwrapSyntheticPasswordBlob.
 
-new = f'''\t\t\tandroid::hardware::hidl_vec<uint8_t> gk_pwd_token_hidl;
-\t\t\tGKResponse gkResponse;
-\t\t\tbool gatekeeper_token_added = false;
-\t\t\tgk_pwd_token_hidl.setToExternal(const_cast<uint8_t *>((const uint8_t *)gk_pwd_token), SHA512_DIGEST_LENGTH);
-\t\t\tandroid::hardware::Return<void> hwRet =
-\t\t\t\tgk_device->verify(fakeUid(user_id), 0 /* challenge */,
-\t\t\t\t\t\t\t\t  pwd_handle_hidl,
-\t\t\t\t\t\t\t\t  gk_pwd_token_hidl,
-\t\t\t\t\t\t\t\t  [&gkResponse, &gatekeeper_token_added]
-'''
+text = replace_one(
+    text,
+    "\t\t\tGKResponse gkResponse;\n\t\t\tif (aidl_gk_device) {",
+    f"\t\t\tGKResponse gkResponse;\n\t\t\t// {marker}.\n"
+    "\t\t\tbool gatekeeper_token_added = false;\n\t\t\tif (aidl_gk_device) {",
+    "Gatekeeper response declaration",
+)
 
-if text.count(old) != 1:
-    raise SystemExit("unexpected TeamWin Gatekeeper verify source state")
-text = text.replace(old, new, 1)
+text = replace_one(
+    text,
+    "\t\t\t\t\t\t\t\t\t  [&gkResponse]\n",
+    "\t\t\t\t\t\t\t\t\t  [&gkResponse, &gatekeeper_token_added]\n",
+    "Gatekeeper HIDL callback capture",
+)
 
-old = '''\t\t\t\t\t\t\t\t\t\tif (rsp.code >= android::hardware::gatekeeper::V1_0::GatekeeperStatusCode::STATUS_OK) {
-\t\t\t\t\t\t\t\t\t\t\tgkResponse = GKResponse::ok({rsp.data.begin(), rsp.data.end()});
-\t\t\t\t\t\t\t\t\t\t\tconst hw_auth_token_t* hwAuthToken =
-\t\t\t\t\t\t\t\t\t\t\t\treinterpret_cast<const hw_auth_token_t*>(gkResponse.payload().data());
-'''
+text = replace_one(
+    text,
+    "\t\t\t\t\t\t\t\t\t\t\t\tprintf(\"GateKeeper status ok\\n\");\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\tgkResponse = GKResponse::ok({rsp.data.begin(), rsp.data.end()});\n",
+    "\t\t\t\t\t\t\t\t\t\t\t\tprintf(\"GateKeeper status ok\\n\");\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\tgkResponse = GKResponse::ok({rsp.data.begin(), rsp.data.end()});\n"
+    f"\t\t\t\t\t\t\t\t\t\t\t\t// {marker}.\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\tif (gkResponse.payload().size() < sizeof(hw_auth_token_t)) {\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\t\tprintf(\"gatekeeper returned an invalid hardware auth token\\n\");\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\t\tgkResponse = GKResponse::error();\n"
+    "\t\t\t\t\t\t\t\t\t\t\t\t}\n",
+    "Gatekeeper HIDL payload",
+)
 
-new = f'''\t\t\t\t\t\t\t\t\t\tif (rsp.code >= android::hardware::gatekeeper::V1_0::GatekeeperStatusCode::STATUS_OK) {{
-\t\t\t\t\t\t\t\t\t\t\tgkResponse = GKResponse::ok({{rsp.data.begin(), rsp.data.end()}});
-\t\t\t\t\t\t\t\t\t\t\t// {marker}.
-\t\t\t\t\t\t\t\t\t\t\tif (gkResponse.payload().size() < sizeof(hw_auth_token_t)) {{
-\t\t\t\t\t\t\t\t\t\t\t\tprintf("gatekeeper returned an invalid hardware auth token\\n");
-\t\t\t\t\t\t\t\t\t\t\t\treturn;
-\t\t\t\t\t\t\t\t\t\t\t}}
-\t\t\t\t\t\t\t\t\t\t\tconst hw_auth_token_t* hwAuthToken =
-\t\t\t\t\t\t\t\t\t\t\t\treinterpret_cast<const hw_auth_token_t*>(gkResponse.payload().data());
-'''
+text = replace_one(
+    text,
+    "\t\t\t\t\tif (service == NULL) {\n"
+    "\t\t\t\t\t\tprintf(\"error: could not connect to keystore service\\n\");\n"
+    "\t\t\t\t\t\tALOGE(\"error: could not connect to keystore service\\n\");\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t\tauto binder_result = service->addAuthToken(authToken);\n",
+    "\t\t\t\t\tif (service == NULL) {\n"
+    "\t\t\t\t\t\tprintf(\"error: could not connect to keystore authorization service\\n\");\n"
+    "\t\t\t\t\t\tALOGE(\"error: could not connect to keystore authorization service\\n\");\n"
+    "\t\t\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t\tauto binder_result = service->addAuthToken(authToken);\n"
+    "\t\t\t\t\tif (!binder_result.isOk()) {\n"
+    "\t\t\t\t\t\tprintf(\"failed to add Gatekeeper hardware auth token: %s\\n\",\n"
+    "\t\t\t\t\t\t\t\tbinder_result.getDescription().c_str());\n"
+    "\t\t\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t\tgatekeeper_token_added = true;\n",
+    "Keystore authorization",
+)
 
-if text.count(old) != 1:
-    raise SystemExit("unexpected TeamWin Gatekeeper payload source state")
-text = text.replace(old, new, 1)
-
-old = '''\t\t\t\t\t\t\t\t\t\t\tif (service == NULL) {
-\t\t\t\t\t\t\t\t\t\t\t\tprintf("error: could not connect to keystore service\\n");
-\t\t\t\t\t\t\t\t\t\t\t\tALOGE("error: could not connect to keystore service\\n");
-\t\t\t\t\t\t\t\t\t\t\t}
-\t\t\t\t\t\t\t\t\t\t\tauto binder_result = service->addAuthToken(authToken);
-'''
-
-new = '''\t\t\t\t\t\t\t\t\t\t\tif (service == NULL) {
-\t\t\t\t\t\t\t\t\t\t\t\tprintf("error: could not connect to keystore authorization service\\n");
-\t\t\t\t\t\t\t\t\t\t\t\tALOGE("error: could not connect to keystore authorization service\\n");
-\t\t\t\t\t\t\t\t\t\t\t\treturn;
-\t\t\t\t\t\t\t\t\t\t\t}
-\t\t\t\t\t\t\t\t\t\t\tauto binder_result = service->addAuthToken(authToken);
-\t\t\t\t\t\t\t\t\t\t\tif (!binder_result.isOk()) {
-\t\t\t\t\t\t\t\t\t\t\t\tprintf("failed to add Gatekeeper hardware auth token: %s\\n",
-\t\t\t\t\t\t\t\t\t\t\t\t\tbinder_result.getDescription().c_str());
-\t\t\t\t\t\t\t\t\t\t\t\treturn;
-\t\t\t\t\t\t\t\t\t\t\t}
-\t\t\t\t\t\t\t\t\t\t\tgatekeeper_token_added = true;
-'''
-
-if text.count(old) != 1:
-    raise SystemExit("unexpected TeamWin Keystore authorization source state")
-text = text.replace(old, new, 1)
-
-old = '''\t\t\tif (!hwRet.isOk()) {
-\t\t\t\tprintf("gatekeeper verification failed\\n");
-\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);
-\t\t\t}
-'''
-
-new = '''\t\t\tif (!hwRet.isOk() || !gatekeeper_token_added) {
-\t\t\t\tprintf("gatekeeper verification did not provide a usable hardware auth token\\n");
-\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);
-\t\t\t}
-'''
-
-if text.count(old) != 1:
-    raise SystemExit("unexpected TeamWin Gatekeeper result source state")
-text = text.replace(old, new, 1)
+text = replace_one(
+    text,
+    "\t\t\t\tfree(gk_pwd_token);\n"
+    "\t\t\t\tif (!hwRet.isOk()) {\n"
+    "\t\t\t\t\tprintf(\"gatekeeper verification failed\\n\");\n"
+    "\t\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);\n"
+    "\t\t\t\t}\n",
+    "\t\t\t\tfree(gk_pwd_token);\n"
+    "\t\t\t\tif (!hwRet.isOk() || !gatekeeper_token_added) {\n"
+    "\t\t\t\t\tprintf(\"gatekeeper verification did not provide a usable hardware auth token\\n\");\n"
+    "\t\t\t\t\treturn Free_Return(retval, weaver_key, &pwd);\n"
+    "\t\t\t\t}\n",
+    "Gatekeeper HIDL result",
+)
 
 path.write_text(text)
 print(f"Installed P720S20 Gatekeeper hardware auth token guard in {path}")

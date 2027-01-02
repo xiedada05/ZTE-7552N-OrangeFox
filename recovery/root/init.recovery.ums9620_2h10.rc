@@ -1,5 +1,6 @@
 # Device wrapper for the stock Unisoc recovery init fragment.
 import /init.recovery.common.rc
+import /init.recovery.wifi.rc
 
 # KeyMint 2.0 is storage-key compatible with the Keymaster 4.x client path.
 on early-init

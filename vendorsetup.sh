@@ -106,11 +106,10 @@ python3 "${_p720s20_tree_dir}/tools/install_p720s20_battery_status.py" \
 python3 "${_p720s20_tree_dir}/tools/install_p720s20_screen_timeout.py" \
     "${_p720s20_recovery}/data.cpp" || return 1
 python3 "${_p720s20_tree_dir}/tools/install_p720s20_keystore2_fix.py" \
-    "${_p720s20_vold}/Keymaster.cpp" \
-    "${_p720s20_vold}/Keymaster.h" \
+    "${_p720s20_vold}/Keystore.cpp" \
+    "${_p720s20_vold}/Keystore.h" \
     "${_p720s20_vold}/KeyStorage.cpp" \
-    "${_p720s20_vold}/MetadataCrypt.cpp" \
-    "${_p720s20_vold}/KeyUtil.cpp" || return 1
+    "${_p720s20_vold}/MetadataCrypt.cpp" || return 1
 python3 "${_p720s20_tree_dir}/tools/install_p720s20_metadata_fbe_remount.py" \
     "${_p720s20_recovery}/partitionmanager.cpp" || return 1
 python3 "${_p720s20_tree_dir}/tools/install_p720s20_gatekeeper_token_guard.py" \

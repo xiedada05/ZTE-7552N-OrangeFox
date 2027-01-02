@@ -1,0 +1,30 @@
+# OrangeFox WLAN for the Unisoc SC2355 combo (P720S20).
+#
+# Nothing here runs at boot. Wlan::Enable() sets sys.fox.wlan.up=1; the block
+# below loads the stock driver chain on demand and starts wpa_supplicant.
+# Loading wcn_bsp powers the CP2 and enumerates the SDIO card as a side effect,
+# which is why the CP2 firmware has to be in place before the modules load.
+# The module binaries and firmware live in the ramdisk (vendor/firmware and
+# lib/modules/wcn) so no vendor_dlkm/odm mount is needed.
+on property:sys.fox.wlan.up=1
+    # wpa_supplicant's Android ctrl_iface wants a world-accessible socket dir.
+    mkdir /tmp/recovery 0777
+    mkdir /tmp/recovery/sockets 0777
+
+    insmod /lib/modules/wcn/pcie-sprd-misc.ko
+    insmod /lib/modules/wcn/pcie-sprd.ko
+    insmod /lib/modules/wcn/wcn_bsp.ko
+    insmod /lib/modules/wcn/sprd_wlan_combo.ko
+
+    wait /sys/class/net/wlan0 30
+
+    # wpa_supplicant sets IFF_UP on the interface itself, which is what fires
+    # the combo driver's CTX0 CMD_OPEN.
+    start wpa_supplicant
+
+    # Reset so the next toggle is a fresh 0->1 transition that re-fires this block.
+    setprop sys.fox.wlan.up 0
+
+service wpa_supplicant /system/bin/wpa_supplicant -Dnl80211 -iwlan0 -dd -O/tmp/recovery/sockets -c/vendor/etc/wifi/wpa_supplicant.conf
+    disabled
+    seclabel u:r:recovery:s0
