@@ -53,14 +53,15 @@ jobs:
       - name: Add swap space
         uses: pierotofy/set-swap-space@master
         with:
-          swap-size-gb: 16
+          swap-size-gb: 24
 
       - name: Install the build environment
         run: |
-          # Soong analysis of the full manifest exceeds the 16GB runner RAM;
+          # Soong analysis of the full manifest exceeds the 16GB runner RAM.
           # systemd-oomd SIGTERMs the whole build cgroup (exit 143) instead of
-          # letting it swap. Disable it - the build may thrash but will finish.
+          # letting it swap; disable it and prove it stayed dead.
           sudo systemctl disable --now systemd-oomd || true
+          systemctl is-active systemd-oomd || echo "oomd confirmed inactive"
           git clone --depth 1 https://gitlab.com/OrangeFox/misc/scripts.git /tmp/orangefox-scripts
           sudo bash /tmp/orangefox-scripts/setup/android_build_env.sh
 
@@ -136,6 +137,17 @@ jobs:
           echo "bootable/recovery: $(git -C bootable/recovery rev-parse --short HEAD) $(git -C bootable/recovery branch --show-current)"
           echo "system/vold:       $(git -C system/vold rev-parse --short HEAD) $(git -C system/vold branch --show-current)"
           echo "vendor/recovery:   $(git -C vendor/recovery rev-parse --short HEAD) $(git -C vendor/recovery branch --show-current)"
+          # Memory watchdog: prints straight into the step log so a 143 kill
+          # leaves the memory story behind. Cap soong_build's Go heap too.
+          (
+            while true; do
+              printf '[watch %s] %s | ' "$(date -u +%H:%M:%S)" "$(systemctl is-active systemd-oomd 2>/dev/null)"
+              free -m | sed -n 2p
+              sleep 30
+            done
+          ) &
+          WATCHDOG_PID=$!
+          export GOGC=40 GOMEMLIMIT=9GiB
           # OrangeFox's envsetup tail may return non-zero; that status is not an error.
           set +e
           source build/envsetup.sh
@@ -148,6 +160,7 @@ jobs:
           # trigger the hook; it copies vendor_boot.img to OrangeFox-<ver>-<type>-<device>.img.
           mka adbd vendorbootimage 2>&1 | tee /tmp/build-vendorboot.log
           mka adbd recoveryimage 2>&1 | tee /tmp/build-recoveryimage.log
+          kill $WATCHDOG_PID 2>/dev/null || true
           ccache -s || true
 
       - name: Save ccache
