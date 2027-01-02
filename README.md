@@ -125,6 +125,7 @@ against `bootable/recovery` `fox_12.1` (`f90ffc2`) and `system/vold` `fox_12.1`
 | `tools/install_p720s20_adb_reboot.py` | Argument-less `adb reboot` reboots to Android |
 | `tools/install_p720s20_small_screen_ui.py` | Scale the gesture-navigation center, extend the swipe-up hit area to the bottom edge, size the additions list above the floating nav panel |
 | `tools/install_p720s20_flashlight.py` | Drive the Unisoc UMP9620 torch through the `sprd_flash` sysfs test attribute |
+| `tools/install_p720s20_vibration.py` | Drive the `sc27xx:vibrator` FF_RUMBLE evdev device from `vibrate()`; the duration becomes the effect length |
 
 Three TeamWin-tree patches are not needed here: OrangeFox already clears the
 user list when parsing users, its advanced menu has no ramdisk/app install

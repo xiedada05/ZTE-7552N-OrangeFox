@@ -129,4 +129,8 @@ python3 "${_p720s20_tree_dir}/tools/install_p720s20_small_screen_ui.py" \
     "${_p720s20_recovery}/gui/theme/portrait_hdpi/resources/vars.xml" || return 1
 python3 "${_p720s20_tree_dir}/tools/install_p720s20_flashlight.py" \
     "${_p720s20_recovery}/gui/action.cpp" || return 1
+# The UMP9620 vibrator is an FF_RUMBLE evdev device, not a timed_output
+# node; drive it from OrangeFox's vibrate() through /dev/input.
+python3 "${_p720s20_tree_dir}/tools/install_p720s20_vibration.py" \
+    "${_p720s20_recovery}/minuitwrp/events.cpp" || return 1
 unset _p720s20_tree_dir _p720s20_android_top _p720s20_recovery _p720s20_vold

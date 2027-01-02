@@ -55,6 +55,13 @@ device.
   `/sys/devices/virtual/misc/sprd_flash/test` (`0x1017` then `0x2` on, `0x3`
   off). `tools/sprd_flash_torch.sh` is the standalone shell prototype used to
   verify that interface.
+- Vibration is mapped through `tools/install_p720s20_vibration.py`: OrangeFox's
+  `vibrate()` drives the `sc27xx:vibrator` FF_RUMBLE evdev device (there is no
+  `timed_output` node). The requested duration becomes the FF effect's replay
+  length and ff-memless powers the LDO down when it expires - the same
+  duration-as-intensity behavior the stock MyOS HAL has. The driver only
+  implements on/off, so there is no amplitude control on this hardware.
+  `tools/vibtest.c` is the standalone prototype used to verify the interface.
 
 ## Vendor boot integration
 
