@@ -3,6 +3,10 @@ name: Build OrangeFox (fox_16.0)
 on:
   workflow_dispatch:
     inputs:
+      aosp_mirror:
+        description: "AOSP remote used by the runner (googlesource or ustc)"
+        required: false
+        default: "googlesource"
       publish_release:
         description: "Also upload the image as a GitHub release"
         type: boolean
@@ -72,13 +76,21 @@ jobs:
 
       - name: Build the manifest repository
         run: |
-          # manifest/ holds the OrangeFox fox_16.0 manifest with the AOSP remote
-          # pointed at the USTC mirror and bootable/recovery pinned to the
-          # fox_16.0_wifidev branch (the OF_ENABLE_WLAN stack).
+          # manifest/ holds the OrangeFox fox_16.0 manifest (AOSP at googlesource,
+          # bootable/recovery pinned to fox_16.0_wifidev, the OF_ENABLE_WLAN stack).
+          # USTC mirrors AOSP for local syncs in CN, but it rate-limits GitHub
+          # runners with HTTP 429, so googlesource is the runner default.
           manifest_repo=/tmp/fox-manifest-repo
           rm -rf "$manifest_repo"
           mkdir -p "$manifest_repo"
           cp "$GITHUB_WORKSPACE"/manifest/*.xml "$manifest_repo"/
+          if [ "${{ inputs.aosp_mirror }}" = "ustc" ]; then
+            sed -i 's#fetch="https://android.googlesource.com"#fetch="https://mirrors.ustc.edu.cn/aosp"#' \
+                "$manifest_repo/default.xml"
+            echo "AOSP mirror: USTC"
+          else
+            echo "AOSP mirror: googlesource"
+          fi
           git -C "$manifest_repo" init -q -b main
           git -C "$manifest_repo" add -A
           git -C "$manifest_repo" -c user.name=ci -c user.email=ci@localhost \
@@ -100,7 +112,7 @@ jobs:
               synced=1
               break
             fi
-            sleep 15
+            sleep 30
           done
           test "$synced" = 1
           df -h /
