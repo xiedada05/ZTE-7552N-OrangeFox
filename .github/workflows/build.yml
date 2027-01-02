@@ -129,6 +129,12 @@ jobs:
           # The source tree lives inside the workspace, so exclude it from the copy.
           rsync -a --exclude .git --exclude .github --exclude /orangefox --exclude /manifest \
               "$GITHUB_WORKSPACE/" "$SOURCE_DIR/$DEVICE_PATH/"
+          # The pruned manifest drops toolchain/pgo-profiles, whose
+          # afdo_profiles.mk is hard-included by build/make/core/soong_config.mk.
+          # An empty stub means no PGO profiles - the recovery build never uses
+          # them anyway.
+          mkdir -p "$SOURCE_DIR/toolchain/pgo-profiles/sampling"
+          touch "$SOURCE_DIR/toolchain/pgo-profiles/sampling/afdo_profiles.mk"
 
       - name: Build the vendor_boot image
         working-directory: ${{ env.SOURCE_DIR }}
