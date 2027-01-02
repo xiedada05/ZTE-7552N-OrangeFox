@@ -2,6 +2,9 @@
 <manifest>
     <!-- P720S20 CI prune layer: projects the recovery build never touches.
          Cuts repo sync time and Soong analysis memory on 16GB runners.
+         prebuilts/sdk must stay: it provides the *.api.combined.*.latest
+         tracking filegroups that kept mainline libs (icu4j, conscrypt)
+         resolve at analysis time.
          Must stay the LAST include in twrp-default.xml.
      -->
     <remove-project name="platform/art" />
@@ -57,8 +60,6 @@
     <remove-project name="platform/prebuilts/clang-tools" />
     <remove-project name="platform/prebuilts/gradle-plugin" />
     <remove-project name="platform/prebuilts/jdk/jdk8" />
-    <remove-project name="platform/prebuilts/sdk" />
-    <remove-project name="platform/prebuilts/tools" />
     <remove-project name="platform/prebuilts/vndk/v30" />
     <remove-project name="platform/prebuilts/vndk/v31" />
     <remove-project name="platform/prebuilts/vndk/v32" />
