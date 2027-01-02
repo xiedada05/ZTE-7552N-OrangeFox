@@ -1,14 +1,16 @@
 # Bring-up notes
 
-Last updated: 2027-01-01
+Last updated: 2027-01-02
 
 ## Current status
 
 OrangeFox 12.1 is built into `vendor_boot` with the stock boot-chain layout.
 The tree is a port of the TeamWin 12.1 tree (commit `2508fc0` of
 byf3332/ZTE-7552N-P720S20-devicetree), on which the following paths were
-verified on hardware. The OrangeFox build itself has not yet been flashed; the
-checklist at the end of this file is the first device run.
+verified on hardware. The OrangeFox build is flashed and running on the
+device; recovery startup, touch, decryption into `/data`, the small-screen UI
+fixes (bottom-edge swipe-up gesture, additions list scrolling above the
+floating navigation panel), and the torch button have been verified on it.
 
 - user 0 FBE password decryption and internal storage access (MyOS 13)
 - ADB and MTP

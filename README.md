@@ -63,14 +63,23 @@ so both slots end up with the same OrangeFox image (no ramdisk repacking).
 
 ## Verified functionality
 
-Everything below was verified on hardware with the TeamWin tree this port is
-derived from; the OrangeFox build carries the same vendor ramdisk, kernel
-modules, fstab and patches, but has not yet been device-tested. See
+The OrangeFox build itself is flashed and running on the device. Verified on
+hardware with the TeamWin tree this port is derived from; the OrangeFox build
+carries the same vendor ramdisk, kernel modules, fstab and patches. See
 [BRINGUP_NOTES.md](BRINGUP_NOTES.md) for the on-device checklist.
 
-- Normal Android boot
-- Recovery startup (generic KMS backend over sprd-drm; there is no fbdev)
+- Recovery startup (generic KMS backend over sprd-drm; there is no fbdev),
+  touch input, and the 0.444x theme scaling of the 480x854 panel
+- The small-screen fixes: bottom-edge swipe-up gesture and the additions
+  list scrolling above the floating navigation panel
+- The torch button driving the Unisoc UMP9620 flashlight
 - User 0 FBE password decryption and internal storage access
+- ADB
+
+Everything below was verified on hardware with the TeamWin tree and carries
+over; parts of it are confirmed on the OrangeFox build as well:
+
+- Normal Android boot
 - ADB and MTP, USB OTG storage, EROFS logical partitions
 - Reboot to Android, recovery, and bootloader; fastbootd
 - CPU temperature, battery level, and charging-state reporting
