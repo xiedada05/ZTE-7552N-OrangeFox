@@ -73,6 +73,8 @@ carries the same vendor ramdisk, kernel modules, fstab and patches. See
 - The small-screen fixes: bottom-edge swipe-up gesture and the additions
   list scrolling above the floating navigation panel
 - The torch button driving the Unisoc UMP9620 flashlight
+- Vibration through the `sc27xx:vibrator` FF device, with the settings
+  slider acting as a duration control
 - User 0 FBE password decryption and internal storage access
 - ADB
 

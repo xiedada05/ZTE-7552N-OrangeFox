@@ -10,7 +10,8 @@ byf3332/ZTE-7552N-P720S20-devicetree), on which the following paths were
 verified on hardware. The OrangeFox build is flashed and running on the
 device; recovery startup, touch, decryption into `/data`, the small-screen UI
 fixes (bottom-edge swipe-up gesture, additions list scrolling above the
-floating navigation panel), and the torch button have been verified on it.
+floating navigation panel), the torch button, and vibration with working
+duration control have been verified on it.
 
 - user 0 FBE password decryption and internal storage access (MyOS 13)
 - ADB and MTP
